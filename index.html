@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>深夜不睡覺：熬夜決策大師</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased pb-12">
+
+  <script>
+    const CONFIG = {
+      // 警告：請勿將填有金鑰的檔案推送到「公開」的 GitHub 儲存庫
+      OPENAI_API_KEY: "",     // 填入 sk-...
+      YOUTUBE_API_KEY: "",    // 填入 AIza...
+      GOOGLE_PLACES_KEY: ""   // 填入 AIza...
+    };
+  </script>
+  <nav class="border-b border-slate-800 bg-slate-900/50 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <span class="text-xl font-black bg-gradient-to-r text-transparent bg-clip-text from-indigo-400 to-cyan-400">🌙 熬夜決策大師</span>
+      <span class="text-xs text-slate-500 border border-slate-700 px-2 py-1 rounded-full">Single-File Version</span>
+    </div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto px-4 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+    
+    <div class="lg:col-span-1 space-y-6">
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+        <h2 class="text-lg font-bold text-slate-200 mb-4">⏱️ 狀態輸入</h2>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm text-slate-400 mb-1">明天第一堂課時間 (0-23)</label>
+            <input type="number" id="classTime" min="0" max="23" value="8" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-sm text-slate-400 mb-1">剩餘專題或作業量 (小時)</label>
+            <input type="number" id="remainingWork" min="0" step="0.5" value="3" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <div class="flex justify-between text-sm text-slate-400 mb-1">
+              <label>當前精神狀態</label>
+              <span id="mentalVal" class="text-indigo-400 font-bold">7 分</span>
+            </div>
+            <input type="range" id="mentalState" min="1" max="10" value="7" oninput="document.getElementById('mentalVal').innerText = this.value + ' 分'" class="w-full accent-indigo-500">
+          </div>
+          <button onclick="calculateDecision()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl shadow-lg transition-colors">
+            啟動鐵面裁決
+          </button>
+        </div>
+      </div>
+
+      <div id="decisionResult" class="hidden p-5 rounded-2xl border transition-all duration-300">
+        <h3 class="text-sm uppercase font-bold opacity-70">裁決結果</h3>
+        <p id="decisionTitle" class="text-2xl font-black my-2"></p>
+        <p id="decisionReason" class="text-sm opacity-90"></p>
+      </div>
+    </div>
+
+    <div class="lg:col-span-2 space-y-8">
+      
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-lg font-bold text-slate-200">🍔 逢甲宵夜雷達</h2>
+          <button onclick="fetchNearbySnacks()" class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-1.5 rounded-lg border border-slate-700">搜尋周邊</button>
+        </div>
+        <p class="text-xs text-slate-500 mb-4">使用 Google Places API 搜尋逢甲大學半徑 1 公里內營業中的宵夜。</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="snackContainer">
+          <div class="border border-dashed border-slate-700 rounded-xl p-4 text-center text-slate-500 text-sm">點擊搜尋載入逢甲美食...</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-lg font-bold text-slate-200">🎵 AI 精選睡前舒壓影音</h2>
+          <button onclick="fetchRelaxingVideos()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-4 py-2 rounded-xl">開始 AI 掃描</button>
+        </div>
+        <p class="text-xs text-slate-500 mb-4">YouTube API 搜尋 ➔ OpenAI GPT 過濾內容並評分。</p>
+        <div class="space-y-3" id="videoContainer">
+          <div class="text-center text-sm text-slate-500 py-6 border border-dashed border-slate-700 rounded-xl">點擊「開始 AI 掃描」獲取推薦</div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    // 1. 熬夜決策邏輯
+    function calculateDecision() {
+      const classTime = parseFloat(document.getElementById('classTime').value);
+      const remainingWork = parseFloat(document.getElementById('remainingWork').value);
+      const mentalState = parseInt(document.getElementById('mentalState').value);
+      
+      const resultBox = document.getElementById('decisionResult');
+      const title = document.getElementById('decisionTitle');
+      const reason = document.getElementById('decisionReason');
+      
+      resultBox.classList.remove('hidden');
+      
+      if (mentalState < 5) {
+        title.innerText = "強制睡覺 🚨"; 
+        reason.innerText = "精神極差，強行熬夜寫 ESP32 或是算微積分效率絕對很低，立刻去睡覺！";
+        resultBox.className = "p-5 rounded-2xl border bg-red-500/10 text-red-400 border-red-500/30";
+      } else if (classTime < 9 && remainingWork > 2) {
+        title.innerText = "強制睡覺 ⏰"; 
+        reason.innerText = "明天有早八且工作剩很多，熬夜必斷片，趕快去睡，明天調早鬧鐘起來做！";
+        resultBox.className = "p-5 rounded-2xl border bg-orange-500/10 text-orange-400 border-orange-500/30";
+      } else if (mentalState >= 5 && classTime >= 9 && remainingWork >= 3) {
+        title.innerText = "進入肝帝衝刺模式 🔥"; 
+        reason.innerText = "沒早八且精神可，工作量大，今晚把進度徹底解決掉！";
+        resultBox.className = "p-5 rounded-2xl border bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
+      } else {
+        title.innerText = "溫和收尾後就寢 😴"; 
+        reason.innerText = "無迫切壓力，再推進30分鐘即可休息。";
+        resultBox.className = "p-5 rounded-2xl border bg-indigo-500/10 text-indigo-400 border-indigo-500/30";
+      }
+    }
+
+    // 2. 宵夜雷達 (純前端呼叫 Places API 容易遇到 CORS，此處若無金鑰則展示精美模擬資料)
+    async function fetchNearbySnacks() {
+      const container = document.getElementById('snackContainer');
+      container.innerHTML = `<div class="col-span-2 text-center text-cyan-400 text-sm">正在呼叫 Google Places API...</div>`;
+      
+      if (!CONFIG.GOOGLE_PLACES_KEY) {
+        setTimeout(() => {
+          container.innerHTML = `
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+              <div class="flex justify-between items-start"><span class="font-bold text-slate-200">炳叔烤玉米</span><span class="text-xs bg-indigo-500/20 text-indigo-400 px-2 rounded">美食</span></div>
+              <p class="text-xs text-slate-400 mt-1">距離逢甲大學：150公尺</p>
+              <p class="text-xs text-amber-400 mt-2">★ 4.3 (請填入 API Key 啟用真實搜尋)</p>
+            </div>
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+              <div class="flex justify-between items-start"><span class="font-bold text-slate-200">逢甲明倫蛋餅</span><span class="text-xs bg-cyan-500/20 text-cyan-400 px-2 rounded">宵夜點心</span></div>
+              <p class="text-xs text-slate-400 mt-1">距離逢甲大學：300公尺</p>
+              <p class="text-xs text-amber-400 mt-2">★ 4.4 (請填入 API Key 啟用真實搜尋)</p>
+            </div>
+          `;
+        }, 800);
+        return;
+      }
+
+      // 真實呼叫 (註：若瀏覽器阻擋 CORS，需使用代理伺服器或擴充功能測試)
+      try {
+        const lat = 24.179, lng = 120.646;
+        const url = `https://cors-anywhere.herokuapp.com/https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${lat},${lng}&radius=1000&type=restaurant&keyword=宵夜&key=${CONFIG.GOOGLE_PLACES_KEY}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        
+        container.innerHTML = data.results.slice(0, 4).map(place => `
+          <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+            <div class="flex justify-between items-start"><span class="font-bold text-slate-200">${place.name}</span></div>
+            <p class="text-xs text-amber-400 mt-2">★ ${place.rating || '無'}</p>
+          </div>
+        `).join('');
+      } catch (err) {
+        container.innerHTML = `<div class="col-span-2 text-red-400 text-sm">CORS 阻擋或金鑰無效。</div>`;
+      }
+    }
+
+    // 3. AI 舒壓影片 (YouTube + OpenAI GPT)
+    async function fetchRelaxingVideos() {
+      const container = document.getElementById('videoContainer');
+      container.innerHTML = `<div class="text-center text-emerald-400 text-sm py-6">正在執行：YouTube 搜尋 ➔ OpenAI 分析評分...</div>`;
+      
+      if (!CONFIG.YOUTUBE_API_KEY || !CONFIG.OPENAI_API_KEY) {
+        setTimeout(() => {
+          container.innerHTML = `
+            <div class="bg-slate-800/40 border border-slate-700/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center gap-4">
+              <div class="space-y-1 w-full">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded">舒壓指數 9.5/10</span>
+                  <span class="text-xs text-slate-400">Lofi Sleep Oasis</span>
+                </div>
+                <h4 class="font-bold text-slate-200">【秋夜雨聲】高音質深度催眠冥想鋼琴</h4>
+                <p class="text-xs text-amber-200/80 bg-amber-500/10 p-2 rounded mt-2">💡 <b>AI 評鑑：</b> 大語言模型判定結構純淨，能有效降低大腦皮質活躍度。(請填寫 API Key 啟用真實分析)</p>
+              </div>
+            </div>
+          `;
+        }, 1200);
+        return;
+      }
+
+      try {
+        // 步驟 A: YouTube 搜尋
+        const keywords = ["睡眠音樂", "白噪音", "冥想音樂"];
+        const q = encodeURIComponent(keywords[Math.floor(Math.random() * keywords.length)]);
+        const ytRes = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&q=${q}&type=video&maxResults=3&key=${CONFIG.YOUTUBE_API_KEY}`);
+        const ytData = await ytRes.json();
+        
+        let resultsHTML = "";
+
+        // 步驟 B: 將結果餵給 OpenAI 進行分析
+        for (let item of ytData.items) {
+          const title = item.snippet.title;
+          const desc = item.snippet.description;
+          
+          const prompt = `分析以下影片是否適合睡前紓壓。\n標題：${title}\n描述：${desc}\n排除遊戲/刺激類。嚴格回傳 JSON 格式：{"suitable": true, "score": 9.5, "reason": "20字理由"}`;
+          
+          const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${CONFIG.OPENAI_API_KEY}`
+            },
+            body: JSON.stringify({
+              model: "gpt-4o",
+              messages: [{ role: "user", content: prompt }],
+              response_format: { type: "json_object" }
+            })
+          });
+          
+          const aiData = await aiRes.json();
+          const aiResult = JSON.parse(aiData.choices[0].message.content);
+
+          if (aiResult.suitable) {
+            resultsHTML += `
+              <div class="bg-slate-800/40 border border-slate-700/60 p-4 rounded-xl flex flex-col md:flex-row md:items-center gap-4">
+                <div class="space-y-1 w-full">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded">舒壓指數 ${aiResult.score}/10</span>
+                    <span class="text-xs text-slate-400">${item.snippet.channelTitle}</span>
+                  </div>
+                  <h4 class="font-bold text-slate-200"><a href="https://www.youtube.com/watch?v=${item.id.videoId}" target="_blank" class="hover:text-emerald-400 underline">${title}</a></h4>
+                  <p class="text-xs text-amber-200/80 bg-amber-500/10 p-2 rounded mt-2">💡 <b>AI 評鑑：</b> ${aiResult.reason}</p>
+                </div>
+              </div>
+            `;
+          }
+        }
+        
+        container.innerHTML = resultsHTML || `<div class="text-slate-500 text-sm">無推薦結果。</div>`;
+
+      } catch (err) {
+        container.innerHTML = `<div class="text-red-400 text-sm py-6">分析發生錯誤，請檢查 API Keys 或配額。</div>`;
+      }
+    }
+  </script>
+</body>
+</html>
